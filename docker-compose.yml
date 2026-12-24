@@ -1,0 +1,72 @@
+name: vk20
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-vk20}
+      POSTGRES_USER: ${POSTGRES_USER:-vk20}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-vk20}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-vk20} -d ${POSTGRES_DB:-vk20}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      VK20_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-vk20}:${POSTGRES_PASSWORD:-vk20}@postgres:5432/${POSTGRES_DB:-vk20}
+      VK20_CORS_ORIGINS: '${VK20_CORS_ORIGINS:-["http://localhost:3000"]}'
+      VK20_SESSION_TTL_DAYS: ${VK20_SESSION_TTL_DAYS:-30}
+      VK20_ENVIRONMENT: ${VK20_ENVIRONMENT:-development}
+      VK20_MEDIA_DIR: /app/media
+      VK20_SEED_DEMO: ${VK20_SEED_DEMO:-true}
+    ports:
+      - "8000:8000"
+    volumes:
+      - media_data:/app/media
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        NUXT_PUBLIC_API_BASE: ${VK20_PUBLIC_API_BASE:-http://localhost:8000/api/v1}
+    restart: unless-stopped
+    environment:
+      NUXT_PUBLIC_API_BASE: ${VK20_PUBLIC_API_BASE:-http://localhost:8000/api/v1}
+      NITRO_HOST: 0.0.0.0
+      NITRO_PORT: 3000
+    ports:
+      - "3000:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  media_data:

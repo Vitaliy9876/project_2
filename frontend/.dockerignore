@@ -1,0 +1,11 @@
+node_modules
+.nuxt
+.output
+.nitro
+.cache
+.env
+.git
+.gitignore
+Dockerfile
+.dockerignore
+npm-debug.log*
